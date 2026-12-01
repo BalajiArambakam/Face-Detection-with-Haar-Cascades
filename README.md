@@ -101,96 +101,129 @@ iv) Perform face detection with labels in real-time video using a webcam.
 
 ## Program
 
-```python
+```
+python
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
 
-image = cv2.imread('face.jpg')
-gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+image = cv2.imread('sam11.png')
+image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+plt.imshow(image_rgb)
+plt.title("Original Image")
+plt.axis('on')
+plt.show()
+
+roi = image[100:420, 200:550]
+
+mask = np.zeros_like(image)
+mask[100:420, 200:550] = roi
+
+segmented_roi = cv2.bitwise_and(image, mask)
+
+segmented_roi_rgb = cv2.cvtColor(segmented_roi, cv2.COLOR_BGR2RGB)
+plt.imshow(segmented_roi_rgb)
+plt.title("Segmented ROI")
+plt.axis('off')
+plt.show()
+
+image = cv2.imread('sam11.png')
+image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+plt.imshow(image_rgb)
 plt.title("Original Image")
 plt.axis('off')
 plt.show()
 
-roi = image[50:250, 50:250]
-plt.imshow(cv2.cvtColor(roi, cv2.COLOR_BGR2RGB))
-plt.title("Extracted ROI")
+gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+blurred_image = cv2.GaussianBlur(gray_image, (5, 5), 0)
+
+edges = cv2.Canny(blurred_image, 50, 150)
+
+plt.imshow(edges, cmap='gray')
+plt.title("Canny Edge Detection")
 plt.axis('off')
 plt.show()
 
-face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
+contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-def detect_face(img):
-    result = img.copy()
-    gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
+result_image = image.copy()
 
-    for (x, y, w, h) in faces:
-        cv2.rectangle(result, (x, y), (x+w, y+h), (255, 255, 255), 3)
+for contour in contours:
+    if cv2.contourArea(contour) > 50:
+        x, y, w, h = cv2.boundingRect(contour)
+        cv2.rectangle(result_image, (x, y), (x + w, y + h), (0, 255, 0), 2)
 
-    return result
-
-def detect_eyes(img):
-    result = img.copy()
-    gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
-    eyes = eye_cascade.detectMultiScale(gray, 1.3, 5)
-
-    for (x, y, w, h) in eyes:
-        cv2.rectangle(result, (x, y), (x+w, y+h), (255, 255, 255), 3)
-
-    return result
-
-face_result = detect_face(image)
-eye_result = detect_eyes(image)
-
-plt.imshow(cv2.cvtColor(face_result, cv2.COLOR_BGR2RGB))
-plt.title("Face Detection")
+plt.imshow(cv2.cvtColor(result_image, cv2.COLOR_BGR2RGB))
+plt.title("Handwriting Detection")
 plt.axis('off')
 plt.show()
 
-plt.imshow(cv2.cvtColor(eye_result, cv2.COLOR_BGR2RGB))
-plt.title("Eye Detection")
-plt.axis('off')
+config_file = 'deploy.prototxt'
+weights = 'mobilenet_iter_73000.caffemodel'
+
+net = cv2.dnn.readNetFromCaffe(config_file, weights)
+
+image = cv2.imread('sam11.png')
+(h, w) = image.shape[:2]
+
+blob = cv2.dnn.blobFromImage(
+    cv2.resize(image, (300, 300)),
+    0.007843,
+    (300, 300),
+    127.5
+)
+
+net.setInput(blob)
+detections = net.forward()
+
+CLASSES = [
+    "background", "aeroplane", "bicycle", "bird", "boat",
+    "bottle", "bus", "car", "cat", "chair", "cow",
+    "diningtable", "dog", "horse", "motorbike", "person",
+    "pottedplant", "sheep", "sofa", "train", "tvmonitor"
+]
+
+for i in range(detections.shape[2]):
+    confidence = detections[0, 0, i, 2]
+
+    if confidence > 0.2:
+        idx = int(detections[0, 0, i, 1])
+        box = detections[0, 0, i, 3:7] * np.array([w, h, w, h])
+        (startX, startY, endX, endY) = box.astype("int")
+
+        label = CLASSES[idx]
+        cv2.rectangle(image, (startX, startY), (endX, endY), (0, 255, 0), 2)
+        cv2.putText(image, label, (startX, startY - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+plt.imshow(image_rgb)
+plt.title("Object Detection with MobileNet-SSD")
+plt.axis("off")
 plt.show()
-
-cap = cv2.VideoCapture(0)
-
-while True:
-    ret, frame = cap.read()
-
-    if not ret:
-        break
-
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
-
-    for (x, y, w, h) in faces:
-        cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
-        cv2.putText(frame, "Face Detected", (x, y-10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-
-    cv2.imshow("Real-Time Face Detection", frame)
-
-    if cv2.waitKey(1) == 27:
-        break
-
-cap.release()
-cv2.destroyAllWindows()
 ```
 
 ## Output
 
 ### I) Original Image
+<img width="333" height="434" alt="3afd6048-8b05-4b80-923b-a45b4e452725" src="https://github.com/user-attachments/assets/f5ce96ee-3fc1-49a0-9746-e9bd4b4154f8" />
+<br>
 
-### II) Extracted ROI
+### II) Segmented ROI
+<img width="297" height="410" alt="aceebbd8-3ec5-47cc-9cb0-5498f289b7cf" src="https://github.com/user-attachments/assets/8e95f957-bdd9-4c52-baa9-7432f4bf1869" /><br>
 
-### III) Face Detection in Static Image
+### III) Face Detection using CannyEdge Detection
+<img width="297" height="410" alt="acd63945-6eab-4e67-ba5e-1a75ab962068" src="https://github.com/user-attachments/assets/568ae0c2-f3e4-45b4-86b9-161b6bd3ecf9" /><br>
 
-### IV) Eye Detection in Static Image
+### IV) Handwriting Detection in Static Image
+<img width="297" height="410" alt="fbce4a40-2f57-4213-8a46-1ff880d997fe" src="https://github.com/user-attachments/assets/85d3e047-d51f-480b-88d9-98b802e54b2f" /><br>
 
 ### V) Real-Time Face Detection with Label
+<img width="336" height="410" alt="0a436ef1-57df-42f7-81ed-da98ab85c24c" src="https://github.com/user-attachments/assets/53fd9cad-e12b-442f-81c8-4e19a3243254" /><br>
 
 ## Result
 
